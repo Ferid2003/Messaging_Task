@@ -1,6 +1,8 @@
 package farid.aghazada.service2.Messaging;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 
@@ -35,5 +37,15 @@ class WorkloadQueueListenerTest {
         jmsTemplate.convertAndSend("workload.queue", dto);
 
         verify(workloadService, timeout(5000)).createWorkload(any());
+    }
+
+    @Test
+    void invalidWorkloadEventIsDiscardedWithoutReachingWorkloadService() {
+        WorkloadCreationDto invalidDto = new WorkloadCreationDto(
+                "john.smith", "John", "Smith", true, "2026-07-01", null, ActionType.ADD);
+
+        jmsTemplate.convertAndSend("workload.queue", invalidDto);
+
+        verify(workloadService, after(2000).never()).createWorkload(any());
     }
 }

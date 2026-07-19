@@ -1,11 +1,18 @@
 package farid.aghazada.core.Messaging;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.jms.UncategorizedJmsException;
 import org.springframework.jms.core.JmsTemplate;
+import org.springframework.jms.core.MessagePostProcessor;
 import org.springframework.jms.support.converter.MappingJackson2MessageConverter;
 import org.springframework.jms.support.converter.MessageType;
 
@@ -63,5 +70,22 @@ class WorkloadEventPublisherTest {
                 .contains("\"trainerUsername\":\"john.smith\"")
                 .contains("\"actionType\":\"ADD\"")
                 .contains("\"trainingDuration\":60");
+    }
+
+    @Test
+    void publishSwallowsBrokerFailureInsteadOfPropagating() throws Exception {
+        JmsTemplate failingTemplate = mock(JmsTemplate.class);
+        doThrow(new UncategorizedJmsException("broker down"))
+                .when(failingTemplate).convertAndSend(anyString(), any(), any(MessagePostProcessor.class));
+
+        WorkloadEventPublisher failingPublisher = new WorkloadEventPublisher(failingTemplate);
+        java.lang.reflect.Field field = WorkloadEventPublisher.class.getDeclaredField("workloadQueue");
+        field.setAccessible(true);
+        field.set(failingPublisher, QUEUE);
+
+        WorkloadCreationDto dto = new WorkloadCreationDto(
+                "john.smith", "John", "Smith", true, "2026-07-01", 60L, ActionType.ADD);
+
+        assertThatCode(() -> failingPublisher.publish(dto)).doesNotThrowAnyException();
     }
 }
